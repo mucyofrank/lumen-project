@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <img type = "icon " src="Untitled.png">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lumen — Financial Aid & Admission Letter Decoder</title>
+  <style>
+    :root { --bg: #090d16; --card: #131b2e; --text: #f1f5f9; --muted: #94a3b8; --gold: #fbbf24; --green: #34d399; --red: #f87171; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { color: var(--gold); margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .card { background: var(--card); border: 1px solid #26324d; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    input, textarea { width: 100%; background: #090d16; color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-top: 6px; margin-bottom: 12px; }
+    textarea { height: 130px; }
+    button { background: var(--gold); color: #090d16; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    button.sec { background: #26324d; color: var(--text); font-weight: 500; margin-left: 8px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 16px 0; }
+    .stat { background: #090d16; padding: 14px; border-radius: 8px; border: 1px solid #26324d; }
+    .stat-val { font-size: 1.4rem; font-weight: 800; margin-top: 4px; }
+    .flag { background: rgba(248, 113, 113, 0.12); border-left: 4px solid var(--red); padding: 10px 14px; border-radius: 6px; margin-bottom: 8px; font-size: 0.92rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #26324d; font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Lumen</h1>
+    <p class="sub">Shine a light on admission & financial-aid letters — separate free grants from debt traps.</p>
+
+    <div class="card">
+      <label><strong>University / Offer Name</strong></label>
+      <input id="schoolName" placeholder="e.g., Northern Tech University" />
+
+      <label><strong>Paste Financial Aid or Admission Letter Text</strong></label>
+      <textarea id="letterText" placeholder="Paste letter text or click Load Sample Offer..."></textarea>
+
+      <button onclick="decodeOffer()">Decode & Save Offer</button>
+      <button class="sec" onclick="loadSampleOffer()">Load Sample "Trap" Letter</button>
+    </div>
+
+    <div id="output" class="card" style="display:none;"></div>
+
+    <div class="card">
+      <strong>Saved Offers Comparison (Offline Storage)</strong>
+      <table>
+        <thead>
+          <tr>
+            <th>University</th>
+            <th>Sticker Cost</th>
+            <th>Free Grants</th>
+            <th>Repayable Loans</th>
+            <th>True Out-of-Pocket</th>
+          </tr>
+        </thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+      <button class="sec" style="margin:12px 0 0;" onclick="clearOffers()">Clear Saved Offers</button>
+    </div>
+  </div>
+
+  <script>
+    function loadSampleOffer() {
+      document.getElementById("schoolName").value = "Apex State University";
+      document.getElementById("letterText").value =
+        "Congratulations on your admission! Estimated Tuition: $28,000. Housing & Meal Plan: $12,000. Mandatory Lab & Campus Fee: $2,400. " +
+        "Your Financial Aid Package: Presidential Merit Scholarship: $10,000 (renewable only with a 3.7 GPA; Year 1 only unless renewed). " +
+        "Federal Direct Subsidized Loan: $5,500. Parent PLUS Loan Option: $18,000 at 8.9% interest. Work-Study Estimate: $2,500 (not guaranteed).";
+    }
+
+    function extractAmount(text, keywords) {
+      let total = 0;
+      const lines = text.split(/[.\n;]/);
+      lines.forEach(line => {
+        if (keywords.some(k => line.toLowerCase().includes(k))) {
+          const matches = line.match(/\$([0-9,]+)/g);
+          if (matches) {
+            matches.forEach(m => total += parseInt(m.replace(/[$,]/g, ""), 10));
+          }
+        }
+      });
+      return total;
+    }
+
+    function decodeOffer() {
+      const name = document.getElementById("schoolName").value.trim() || "Unnamed University";
+      const text = document.getElementById("letterText").value.trim();
+      if (!text) return;
+
+      const stickerCost = extractAmount(text, ["tuition", "housing", "meal", "fee", "attendance"]);
+      const freeGrants = extractAmount(text, ["scholarship", "grant", "waiver", "bursary"]);
+      const loans = extractAmount(text, ["loan", "plus", "subsidized", "unsubsidized", "borrowing"]);
+      const netOutOfPocket = Math.max(0, stickerCost - freeGrants);
+
+      const flags = [];
+      if (/gpa/i.test(text)) flags.push("Strict GPA Trap: Your scholarship requires maintaining a specific GPA or you lose the money.");
+      if (/year 1 only|non-renewable|one year/i.test(text)) flags.push("Bait-and-Switch Aid: Aid applies to Year 1 only — costs may jump sharply in Year 2.");
+      if (/work-study|not guaranteed/i.test(text)) flags.push("Un-guaranteed Work-Study: Work-study is a campus job you must find, not upfront tuition cash.");
+      if (/mandatory.*fee|lab.*fee|campus fee/i.test(text)) flags.push("Hidden Mandatory Fees: Extra campus/lab fees are added on top of base tuition.");
+      if (loans > freeGrants) flags.push("High Debt Alert: Your offer relies more on repayable loans ($" + loans.toLocaleString() + ") than free grants.");
+
+      const out = document.getElementById("output");
+      out.style.display = "block";
+      out.innerHTML = `
+        <strong>Decoded Breakdown: ${name}</strong>
+        <div class="grid">
+          <div class="stat"><div>Total Sticker Cost</div><div class="stat-val">$${stickerCost.toLocaleString()}</div></div>
+          <div class="stat"><div>True Free Money</div><div class="stat-val" style="color:var(--green);">$${freeGrants.toLocaleString()}</div></div>
+          <div class="stat"><div>Repayable Loans</div><div class="stat-val" style="color:var(--red);">$${loans.toLocaleString()}</div></div>
+          <div class="stat"><div>True Out-of-Pocket / Yr</div><div class="stat-val" style="color:var(--gold);">$${netOutOfPocket.toLocaleString()}</div></div>
+        </div>
+        <div><strong>Hidden Fine-Print Warnings (${flags.length}):</strong></div>
+        <div style="margin-top:8px;">
+          ${flags.length ? flags.map(f => `<div class="flag">${f}</div>`).join("") : "<p style='color:var(--green);'>No major hidden traps detected.</p>"}
+        </div>
+      `;
+
+      const saved = JSON.parse(localStorage.getItem("lumen_offers") || "[]");
+      saved.push({ name, stickerCost, freeGrants, loans, netOutOfPocket });
+      localStorage.setItem("lumen_offers", JSON.stringify(saved));
+      renderTable();
+    }
+
+    function renderTable() {
+      const saved = JSON.parse(localStorage.getItem("lumen_offers") || "[]");
+      document.getElementById("compareBody").innerHTML = saved.map(o => `
+        <tr>
+          <td><strong>${o.name}</strong></td>
+          <td>$${o.stickerCost.toLocaleString()}</td>
+          <td style="color:var(--green);">$${o.freeGrants.toLocaleString()}</td>
+          <td style="color:var(--red);">$${o.loans.toLocaleString()}</td>
+          <td style="color:var(--gold);"><strong>$${o.netOutOfPocket.toLocaleString()}</strong></td>
+        </tr>
+      `).join("");
+    }
+
+    function clearOffers() {
+      localStorage.removeItem("lumen_offers");
+      renderTable();
+    }
+
+    renderTable();
+  </script>
+</body>
+</html>
